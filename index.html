@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+
+<head>
+  <meta charset="UTF-8" />
+  <link rel="icon" type="image/svg+xml" href="/vite.svg" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LC Automação - Controle de Equipamentos</title>
+  <link rel="stylesheet" href="style.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700&display=swap" rel="stylesheet">
+</head>
+
+<body>
+  <script>
+    window.onerror = function (message, source, lineno, colno, error) {
+      alert("Erro JS: " + message + "\nLinha: " + lineno);
+    };
+    window.addEventListener('unhandledrejection', function (event) {
+      alert("Erro Assíncrono: " + event.reason);
+    });
+  </script>
+  <div id="app">
+    <header class="app-header">
+      <h1>LC Automação Industrial</h1>
+      <p>Controle de Equipamentos</p>
+      <div id="js-status" style="background:red; color:white; padding:10px; font-weight:bold; text-align:center;">
+        ERRO CRÍTICO: Javascript não carregou. Verifique o console (F12).
+      </div>
+    </header>
+
+    <div class="tabs">
+      <button class="tab-btn active" data-tab="cadastro">Cadastro</button>
+      <button class="tab-btn" data-tab="busca">Busca</button>
+    </div>
+
+    <main class="tab-content">
+      <!-- TAB: Cadastro -->
+      <section id="cadastro" class="tab-pane active">
+        <form id="equipmentForm">
+          <div class="form-group">
+            <label for="clientName">Nome do Cliente</label>
+            <input type="text" id="clientName" required />
+          </div>
+
+          <div class="form-group">
+            <label for="equipmentName">Nome do Equipamento</label>
+            <input type="text" id="equipmentName" required />
+          </div>
+
+          <div class="row">
+            <div class="form-group half">
+              <label for="serialNumber">Número de Série</label>
+              <input type="text" id="serialNumber" required />
+            </div>
+            <div class="form-group half">
+              <label for="model">Modelo</label>
+              <input type="text" id="model" required />
+            </div>
+          </div>
+
+          <div class="row">
+            <div class="form-group half">
+              <label for="withdrawalDate">Data Retirada</label>
+              <input type="date" id="withdrawalDate" required />
+            </div>
+            <div class="form-group half">
+              <label for="returnDate">Data Devolução</label>
+              <input type="date" id="returnDate" />
+            </div>
+          </div>
+
+          <div class="row">
+            <div class="form-group third">
+              <label for="withdrawnBy">Retirado por</label>
+              <input type="text" id="withdrawnBy" />
+            </div>
+            <div class="form-group third">
+              <label for="repairedBy">Consertado por (Técnico)</label>
+              <input type="text" id="repairedBy" />
+            </div>
+            <div class="form-group third">
+              <label for="returnedBy">Devolvido por</label>
+              <input type="text" id="returnedBy" />
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label for="status">Status do Equipamento</label>
+            <select id="status" required>
+              <option value="Manutenção">Em Manutenção</option>
+              <option value="Aguardando Peças">Aguardando Peças</option>
+              <option value="Pronto">Pronto para Devolução</option>
+              <option value="Devolvido">Devolvido</option>
+            </select>
+          </div>
+
+          <!-- LOCATION RADIO BUTTONS -->
+          <div class="form-group location-radio-group">
+            <label>Localização Atual:</label>
+            <div class="radio-options">
+              <label class="radio-label">
+                <input type="radio" name="locationStatus" value="Na Base" checked>
+                Na Base (Oficina)
+              </label>
+              <label class="radio-label">
+                <input type="radio" name="locationStatus" value="No Cliente">
+                No Cliente
+              </label>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label for="problemDescription">Problema do Equipamento</label>
+            <textarea id="problemDescription" rows="3" required></textarea>
+          </div>
+
+          <div class="form-group">
+            <label for="serviceExecuted">Serviço Executado</label>
+            <textarea id="serviceExecuted" rows="3"></textarea>
+          </div>
+
+          <!-- PARTS ORDER FIELD INTEGRATED -->
+          <div class="form-group parts-section">
+            <label>Pedido de Peças</label>
+            <div class="parts-inputs row">
+              <input type="text" id="partName" placeholder="Nome da Peça" class="half" />
+              <input type="number" id="partQuantity" placeholder="Qtd" min="1" value="1" style="width: 80px;" />
+              <button type="button" id="addPartBtn" class="btn-primary" style="padding: 0.5rem 1rem;">Add</button>
+            </div>
+            <ul id="partsList" class="parts-list"></ul>
+          </div>
+
+          <div class="form-group">
+            <label for="observations">Observações</label>
+            <textarea id="observations" rows="2"></textarea>
+          </div>
+
+          <div class="form-group">
+            <label for="photoInput">Foto do Equipamento</label>
+            <input type="file" id="photoInput" accept="image/*" capture="environment" />
+            <div id="photoPreview" class="photo-preview"></div>
+          </div>
+
+          <div class="actions">
+            <button type="submit" class="btn-primary" id="saveBtn">Salvar Equipamento</button>
+            <div class="row">
+              <button type="button" id="generatePdfBtn" class="btn-secondary half" disabled>Gerar PDF &
+                WhatsApp</button>
+              <button type="button" id="newReportBtn" class="btn-secondary half"
+                style="border-color: #666; color: #666;">Novo Relatório</button>
+            </div>
+          </div>
+        </form>
+      </section>
+
+      <!-- TAB: Busca -->
+      <section id="busca" class="tab-pane">
+        <div class="search-bar">
+          <div class="row">
+            <input type="text" id="searchInput" placeholder="Buscar por Cliente, Data ou Equipamento..."
+              style="flex:1" />
+            <button id="searchBtn" class="btn-primary" type="button"
+              style="width: auto; padding: 0 1.5rem;">Buscar</button>
+          </div>
+        </div>
+        <div id="reportsList" class="reports-list">
+          <!-- List updates dynamically -->
+          <p class="empty-state">Nenhum relatório encontrado.</p>
+        </div>
+
+        <!-- BACKUP SECTION -->
+        <div class="backup-section" style="margin-top: 30px; padding: 20px; background: #f0f0f0; border-radius: 8px;">
+          <h3>Segurança dos Dados</h3>
+          <p style="font-size: 0.9em; color: #666; margin-bottom: 15px;">
+            Salve seus dados regularmente para não perdê-los.
+          </p>
+          <div class="row">
+            <button id="btnBackup" class="btn-primary half" style="background-color: #28a745;">💾 Fazer Backup
+              (Baixar)</button>
+            <button id="btnRestoreTrigger" class="btn-secondary half" style="border-color: #d9534f; color: #d9534f;">📂
+              Restaurar Backup</button>
+            <input type="file" id="fileRestore" accept=".json" style="display: none;" />
+          </div>
+        </div>
+      </section>
+
+    </main>
+
+    <footer class="app-footer">
+      <p>Desenvolvido por LC Automação Industrial</p>
+    </footer>
+  </div>
+  <script type="module" src="/main.js"></script>
+</body>
+
+</html>
