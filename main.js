@@ -4,20 +4,17 @@
 const STATE = {
     currentTab: 'cadastro',
     parts: [],
-    photoData: null,
+    photos: [], // New: Store array of base64 images
     reports: JSON.parse(localStorage.getItem('lc_reports') || '[]')
 };
 
 // DOM Elements
-document.getElementById('js-status').style.display = 'block';
-document.getElementById('js-status').style.background = 'green';
-document.getElementById('js-status').textContent = 'Sistema Pronto';
-
 const tabs = document.querySelectorAll('.tab-btn');
 const tabPanes = document.querySelectorAll('.tab-pane');
 const form = document.getElementById('equipmentForm');
 const photoInput = document.getElementById('photoInput');
 const photoPreview = document.getElementById('photoPreview');
+const photoCounter = document.getElementById('photoCounter'); // New
 const partsList = document.getElementById('partsList');
 const addPartBtn = document.getElementById('addPartBtn');
 const generatePdfBtn = document.getElementById('generatePdfBtn');
@@ -52,12 +49,12 @@ newReportBtn.addEventListener('click', () => {
 function resetForm() {
     form.reset();
     STATE.parts = [];
-    STATE.photoData = null;
+    STATE.photos = []; // Clear photos
     generatePdfBtn.disabled = true;
     delete generatePdfBtn.dataset.currentId;
     delete form.dataset.editingId; // Clear editing ID
     saveBtn.textContent = 'Salvar Equipamento';
-    photoPreview.innerHTML = '';
+    renderPhotos(); // Clear preview grid
     renderParts();
     document.querySelector('input[name="locationStatus"][value="Na Base"]').checked = true;
 }
@@ -89,26 +86,74 @@ function compressImage(base64Str, maxWidth = 800, quality = 0.7) {
 }
 
 // --- PHOTO HANDLER ---
-photoInput.addEventListener('change', (e) => {
-    const file = e.target.files[0];
-    if (file) {
-        const reader = new FileReader();
-        reader.onload = async (event) => {
-            const original = event.target.result;
-            try {
-                // Compress before setting state
-                const compressed = await compressImage(original);
-                STATE.photoData = compressed;
-                photoPreview.innerHTML = `<img src="${STATE.photoData}" alt="Preview">`;
-            } catch (err) {
-                console.error("Compression failed", err);
-                // Fallback
-                STATE.photoData = original;
-                photoPreview.innerHTML = `<img src="${STATE.photoData}" alt="Preview">`;
-            }
-        };
-        reader.readAsDataURL(file);
+function renderPhotos() {
+    photoPreview.innerHTML = STATE.photos.map((photo, index) => `
+        <div class="photo-item">
+            <img src="${photo}" alt="Foto ${index + 1}">
+            <button type="button" class="photo-remove" onclick="window.removePhoto(${index})">×</button>
+        </div>
+    `).join('');
+
+    photoCounter.textContent = `${STATE.photos.length}/5`;
+
+    // Disable input if max reached
+    if (STATE.photos.length >= 5) {
+        photoInput.disabled = true;
+    } else {
+        photoInput.disabled = false;
     }
+}
+
+window.removePhoto = (index) => {
+    STATE.photos.splice(index, 1);
+    renderPhotos();
+};
+
+photoInput.addEventListener('change', async (e) => {
+    const files = Array.from(e.target.files);
+    if (files.length === 0) return;
+
+    // Filter for only images since we removed the HTML check (to avoid forcing camera)
+    // Note: some devices might not give 'type' on initial selection if it's from camera? 
+    // Usually they do. If type is empty, we risk it and try to process.
+    const imageFiles = files.filter(f => !f.type || f.type.startsWith('image/'));
+
+    if (imageFiles.length === 0) {
+        alert("Por favor, selecione apenas arquivos de imagem.");
+        photoInput.value = '';
+        return;
+    }
+
+    const remainingSlots = 5 - STATE.photos.length;
+    if (imageFiles.length > remainingSlots) {
+        alert(`Você só pode adicionar mais ${remainingSlots} fotos. O excesso será ignorado.`);
+    }
+
+    const filesToProcess = imageFiles.slice(0, remainingSlots);
+
+    for (const file of filesToProcess) {
+        // Double check extension if type was empty, just sanity check
+        if (file.type && !file.type.startsWith('image/')) continue;
+
+        await new Promise((resolve) => {
+            const reader = new FileReader();
+            reader.onload = async (event) => {
+                const original = event.target.result;
+                try {
+                    const compressed = await compressImage(original);
+                    STATE.photos.push(compressed);
+                } catch (err) {
+                    console.error("Compression failed", err);
+                    STATE.photos.push(original);
+                }
+                resolve();
+            };
+            reader.readAsDataURL(file);
+        });
+    }
+
+    renderPhotos();
+    photoInput.value = '';
 });
 
 // --- PARTS LOGIC ---
@@ -163,7 +208,7 @@ form.addEventListener('submit', (e) => {
         observations: document.getElementById('observations').value,
         locationStatus: locationStatus,
         parts: [...STATE.parts],
-        photo: STATE.photoData,
+        photos: [...STATE.photos], // Store array
         createdAt: editingId ? (STATE.reports.find(r => r.id === editingId).createdAt) : new Date().toISOString(),
         updatedAt: new Date().toISOString()
     };
@@ -173,9 +218,6 @@ form.addEventListener('submit', (e) => {
         const index = STATE.reports.findIndex(r => r.id === editingId);
         if (index !== -1) {
             STATE.reports[index] = formData;
-            // Move to top to show as most recent? Optional.
-            // STATE.reports.splice(index, 1);
-            // STATE.reports.unshift(formData);
         }
         alert('Equipamento atualizado com sucesso!');
     } else {
@@ -211,39 +253,68 @@ generatePdfBtn.addEventListener('click', async () => {
         const doc = await generatePDF(data);
         const pdfBlob = doc.output('blob');
 
-
-        const url = URL.createObjectURL(pdfBlob);
-
-        const a = document.createElement('a');
-        a.href = url;
         const safeName = `${data.clientName}_${data.equipmentName}`.replace(/[^a-z0-9]/gi, '_').toLowerCase();
-        a.download = `relatorio_${safeName}.pdf`;
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
+        const filename = `relatorio_${safeName}.pdf`;
+        const file = new File([pdfBlob], filename, { type: 'application/pdf' });
 
-        const text = `*RELATÓRIO LC AUTOMAÇÃO*\n` +
-            `--------------------------------\n` +
-            `*Cliente:* ${data.clientName}\n` +
-            `*Equipamento:* ${data.equipmentName}\n` +
-            `*Defeito:* ${data.problemDescription}\n` +
-            `*Serviço:* ${data.serviceExecuted || 'Em análise'}\n` +
-            `*Status:* ${data.status}\n` +
-            `--------------------------------\n` +
-            `_O arquivo PDF detalhado foi baixado neste computador. Por favor, anexe-o a esta conversa._`;
+        // Detect Mobile Device
+        const isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
 
-        const waLink = `https://wa.me/?text=${encodeURIComponent(text)}`;
+        // TRY NATIVE SHARE (Only on Mobile)
+        if (isMobile && navigator.canShare && navigator.canShare({ files: [file] })) {
+            try {
+                await navigator.share({
+                    files: [file],
+                    title: 'Relatório Técnico - LC Automação',
+                    text: `Relatório de Manutenção: ${data.equipmentName} - ${data.clientName}`
+                });
+                console.log('Compartilhado com sucesso via System Share');
+            } catch (shareErr) {
+                if (shareErr.name === 'AbortError') {
+                    console.log('Usuário cancelou compartilhamento');
+                } else {
+                    console.error('Erro no compartilhamento nativo:', shareErr);
+                    // Fallback to legacy if share fails technically
+                    fallbackDownloadAndWhatsapp(pdfBlob, filename, data);
+                }
+            }
+        } else {
+            // FALLBACK (Desktop) - Download & WhatsApp Link
+            fallbackDownloadAndWhatsapp(pdfBlob, filename, data);
+        }
 
-        // Alert user about procedure
-        setTimeout(() => {
-            alert("📄 PDF GERADO COM SUCESSO!\n\n1. O arquivo PDF foi baixado automaticamente.\n2. O WhatsApp abrirá agora.\n3. NÃO ESQUEÇA de clicar no clipe (Anexar) e selecionar o PDF baixado para enviar ao cliente.");
-            window.open(waLink, '_blank');
-        }, 500); // Small delay to let PDF download start
     } catch (err) {
-        alert("Erro Crítico ao carregar módulo PDF: " + err.message);
+        alert("Erro Crítico ao gerar PDF: " + err.message);
         console.error(err);
     }
 });
+
+function fallbackDownloadAndWhatsapp(pdfBlob, filename, data) {
+    const url = URL.createObjectURL(pdfBlob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+
+    const text = `*RELATÓRIO LC AUTOMAÇÃO*\n` +
+        `--------------------------------\n` +
+        `*Cliente:* ${data.clientName}\n` +
+        `*Equipamento:* ${data.equipmentName}\n` +
+        `*Defeito:* ${data.problemDescription}\n` +
+        `*Serviço:* ${data.serviceExecuted || 'Em análise'}\n` +
+        `*Status:* ${data.status}\n` +
+        `--------------------------------\n` +
+        `_O arquivo PDF detalhado foi baixado neste computador. Por favor, anexe-o a esta conversa._`;
+
+    const waLink = `https://wa.me/?text=${encodeURIComponent(text)}`;
+
+    setTimeout(() => {
+        alert("📄 PDF GERADO!\n\nO compartilhamento direto não é suportado neste navegador/dispositivo.\n\nO arquivo foi baixado. Anexe-o manualmente no WhatsApp.");
+        window.open(waLink, '_blank');
+    }, 500);
+}
 
 // --- BACKUP SYSTEM ---
 const btnBackup = document.getElementById('btnBackup');
@@ -369,10 +440,16 @@ window.loadReport = (id) => {
     STATE.parts = report.parts || [];
     renderParts();
 
-    STATE.photoData = report.photo;
-    if (report.photo) {
-        photoPreview.innerHTML = `<img src="${report.photo}" alt="Preview">`;
+    // MIGRATION: Handle old 'photo' (single) vs new 'photos' (array)
+    // If 'photos' exists, use it. If not, but 'photo' exists, wrap it.
+    if (report.photos && Array.isArray(report.photos)) {
+        STATE.photos = [...report.photos];
+    } else if (report.photo) {
+        STATE.photos = [report.photo];
+    } else {
+        STATE.photos = [];
     }
+    renderPhotos();
 
     generatePdfBtn.disabled = false;
     generatePdfBtn.dataset.currentId = report.id;
@@ -387,11 +464,12 @@ if (!window.removePart) {
         STATE.parts.splice(index, 1);
         renderParts();
     };
-} else {
-    // If it exists, update the implementation closes over current STATE
-    window.removePart = (index) => {
-        STATE.parts.splice(index, 1);
-        renderParts();
+}
+// Ensure removePhoto global
+if (!window.removePhoto) {
+    window.removePhoto = (index) => {
+        STATE.photos.splice(index, 1);
+        renderPhotos();
     };
 }
 

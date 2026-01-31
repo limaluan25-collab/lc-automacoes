@@ -1,4 +1,4 @@
-import { jsPDF } from "jspdf";
+const { jsPDF } = window.jspdf;
 
 export async function generatePDF(data) {
     try {
@@ -186,27 +186,70 @@ export async function generatePDF(data) {
             currentY += 6;
         }
 
-        // --- 6. PHOTO ---
-        // Calculate remaining space for signatures
-        const signatureH = 25;
-        const remainingH = pageHeight - margin - signatureH - currentY;
+        // --- 6. PHOTOS (Multiple) ---
+        // Gather all photos (new array or backward compatibility single photo)
+        let photosToRender = [];
+        if (data.photos && Array.isArray(data.photos) && data.photos.length > 0) {
+            photosToRender = data.photos;
+        } else if (data.photo) {
+            photosToRender = [data.photo];
+        }
 
-        if (data.photo && remainingH > 20) {
-            currentY += 4;
-            drawSectionHeader("Foto do Equipamento", margin, currentY, usefulWidth);
-            currentY += config.headerH;
-
-            // Use whatever space is left, max 45mm
-            const imgH = Math.min(45, remainingH - 10);
-
-            try {
-                // Center image
-                const imgW = 60;
-                doc.addImage(data.photo, "JPEG", margin + (usefulWidth / 2) - (imgW / 2), currentY + 2, imgW, imgH - 4, undefined, 'FAST');
-                currentY += imgH;
-            } catch (e) {
-                console.error(e);
+        if (photosToRender.length > 0) {
+            // Check if we need a new page or have space
+            // 70mm is a rough estimate for a row of photos
+            if (currentY > pageHeight - 60) {
+                doc.addPage();
+                currentY = margin;
+                // Redraw Basic Header on new page? (Optional, maybe just title)
+                doc.setFont("helvetica", "bold");
+                doc.setFontSize(10);
+                doc.text("FOTOS DO EQUIPAMENTO", margin, currentY + 5);
+                currentY += 10;
+            } else {
+                currentY += 4;
+                drawSectionHeader("Fotos do Equipamento", margin, currentY, usefulWidth);
+                currentY += config.headerH + 2;
             }
+
+            // Grid Config
+            const photoW = 45; // Width of each photo
+            const photoH = 45; // Height
+            const gap = 5;
+            const photosPerRow = 3;
+
+            let xOffset = margin;
+
+            photosToRender.forEach((photoBase64, index) => {
+                // Check if we need new line for photo
+                if (index > 0 && index % photosPerRow === 0) {
+                    currentY += photoH + gap;
+                    xOffset = margin; // Reset X
+
+                    // Page check inside loop
+                    if (currentY + photoH > pageHeight - margin) {
+                        doc.addPage();
+                        currentY = margin + 10;
+                        xOffset = margin;
+                    }
+                }
+
+                try {
+                    doc.addImage(photoBase64, "JPEG", xOffset, currentY, photoW, photoH, undefined, 'FAST');
+                    // Draw border around photo
+                    doc.setDrawColor(200);
+                    doc.rect(xOffset, currentY, photoW, photoH);
+                } catch (e) {
+                    console.error("Error adding image index " + index, e);
+                    doc.rect(xOffset, currentY, photoW, photoH);
+                    doc.text("Erro img", xOffset + 5, currentY + 20);
+                }
+
+                xOffset += photoW + gap;
+            });
+
+            // Advance Y after last row
+            currentY += photoH + 5;
         }
 
 
