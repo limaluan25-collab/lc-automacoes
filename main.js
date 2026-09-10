@@ -238,6 +238,19 @@ form.addEventListener('submit', (e) => {
     saveBtn.textContent = 'Atualizar Equipamento';
 });
 
+function downloadBlob(blob, filename) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => {
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+    }, 1500);
+}
+
 // --- PDF & WHATSAPP ---
 generatePdfBtn.addEventListener('click', async () => {
     const id = parseInt(generatePdfBtn.dataset.currentId);
@@ -254,13 +267,17 @@ generatePdfBtn.addEventListener('click', async () => {
         const pdfBlob = doc.output('blob');
 
         const safeName = `${data.clientName}_${data.equipmentName}`.replace(/[^a-z0-9]/gi, '_').toLowerCase();
-        const filename = `relatorio_${safeName}.pdf`;
+        const dateStr = new Date().toISOString().slice(0, 10);
+        const filename = `relatorio_${safeName}_${dateStr}.pdf`;
         const file = new File([pdfBlob], filename, { type: 'application/pdf' });
+
+        // 1. Sempre salva automaticamente o PDF na memória do celular/computador
+        downloadBlob(pdfBlob, filename);
 
         // Detect Mobile Device
         const isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
 
-        // TRY NATIVE SHARE (Only on Mobile)
+        // 2. Tenta compartilhar diretamente via WhatsApp/Sistema
         if (isMobile && navigator.canShare && navigator.canShare({ files: [file] })) {
             try {
                 await navigator.share({
@@ -268,19 +285,18 @@ generatePdfBtn.addEventListener('click', async () => {
                     title: 'Relatório Técnico - LC Automação',
                     text: `Relatório de Manutenção: ${data.equipmentName} - ${data.clientName}`
                 });
-                console.log('Compartilhado com sucesso via System Share');
+                console.log('Compartilhado e salvo na memória com sucesso');
             } catch (shareErr) {
                 if (shareErr.name === 'AbortError') {
-                    console.log('Usuário cancelou compartilhamento');
+                    console.log('Usuário cancelou compartilhamento, mas o PDF já está salvo no aparelho');
                 } else {
                     console.error('Erro no compartilhamento nativo:', shareErr);
-                    // Fallback to legacy if share fails technically
-                    fallbackDownloadAndWhatsapp(pdfBlob, filename, data);
+                    fallbackWhatsappLink(data);
                 }
             }
         } else {
-            // FALLBACK (Desktop) - Download & WhatsApp Link
-            fallbackDownloadAndWhatsapp(pdfBlob, filename, data);
+            // Desktop fallback
+            fallbackWhatsappLink(data);
         }
 
     } catch (err) {
@@ -289,15 +305,7 @@ generatePdfBtn.addEventListener('click', async () => {
     }
 });
 
-function fallbackDownloadAndWhatsapp(pdfBlob, filename, data) {
-    const url = URL.createObjectURL(pdfBlob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-
+function fallbackWhatsappLink(data) {
     const text = `*RELATÓRIO LC AUTOMAÇÃO*\n` +
         `--------------------------------\n` +
         `*Cliente:* ${data.clientName}\n` +
@@ -306,13 +314,14 @@ function fallbackDownloadAndWhatsapp(pdfBlob, filename, data) {
         `*Serviço:* ${data.serviceExecuted || 'Em análise'}\n` +
         `*Status:* ${data.status}\n` +
         `--------------------------------\n` +
-        `_O arquivo PDF detalhado foi baixado neste computador. Por favor, anexe-o a esta conversa._`;
+        `_O arquivo PDF detalhado foi salvo no seu dispositivo._`;
 
     const waLink = `https://wa.me/?text=${encodeURIComponent(text)}`;
 
     setTimeout(() => {
-        alert("📄 PDF GERADO!\n\nO compartilhamento direto não é suportado neste navegador/dispositivo.\n\nO arquivo foi baixado. Anexe-o manualmente no WhatsApp.");
-        window.open(waLink, '_blank');
+        if (confirm("📄 PDF Salvo com sucesso no seu dispositivo!\n\nDeseja abrir o WhatsApp para enviar os detalhes ao cliente?")) {
+            window.open(waLink, '_blank');
+        }
     }, 500);
 }
 

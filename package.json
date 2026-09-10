@@ -9,6 +9,7 @@
     "preview": "vite preview"
   },
   "devDependencies": {
+    "isomorphic-git": "^1.41.9",
     "vite": "^7.2.4"
   },
   "dependencies": {

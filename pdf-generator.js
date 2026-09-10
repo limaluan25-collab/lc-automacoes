@@ -1,4 +1,4 @@
-const { jsPDF } = window.jspdf;
+import { jsPDF } from 'jspdf';
 
 export async function generatePDF(data) {
     try {
